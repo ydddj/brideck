@@ -1,0 +1,47 @@
+services:
+  brideck:
+    # Always pin an immutable digest verified via VERIFY.md (never silently fall back to a mutable tag).
+    # For NAT / zero-inbound-port edge hosts, use Hub "#peers -> Add Reverse-Tunnel Agent" one-click
+    # Linux systemd or Docker deployment commands (see README.md).
+    image: ghcr.io/ydddj/brideck@${BRIDECK_IMAGE_DIGEST:?Set BRIDECK_IMAGE_DIGEST=sha256:<verified-digest> in .env after verifying the image via VERIFY.md}
+    container_name: brideck
+    restart: unless-stopped
+
+    # Security baseline: privileged mode is strictly disabled.
+    privileged: false
+    security_opt:
+      - no-new-privileges:true
+
+    # Optional rootfs hardening (uncomment after verifying data/tmp mounts):
+    # read_only: true
+    # tmpfs:
+    #   - /tmp:noexec,nosuid,size=64m
+
+    # Host network is used for loopback binding (127.0.0.1:19080) and host netlink shim visibility.
+    network_mode: host
+
+    # Grant NET_ADMIN ONLY on hosts where BriDeck manages macvlan shim/routes.
+    # Leave commented out for initial readonly onboarding or non-shim hosts.
+    # cap_add:
+    #   - NET_ADMIN
+
+    env_file:
+      - .env
+
+    environment:
+      BRIDECK_LISTEN_ADDR: ${BRIDECK_LISTEN_ADDR:-127.0.0.1:19080}
+      BRIDECK_DATA_DIR: /data
+
+    volumes:
+      - ./data:/data
+      # Mount Docker socket only on hosts where BriDeck manages local containers.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Optional: mount whitelisted Compose root directories matching BRIDECK_COMPOSE_ROOTS.
+      # - /opt/stacks:/opt/stacks:ro
+
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/brideck", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
